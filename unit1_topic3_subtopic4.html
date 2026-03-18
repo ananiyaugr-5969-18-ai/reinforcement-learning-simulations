@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+    <meta charset=\"UTF-8\">
+    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
+    <title>1.3.4 Policy Gradient Bandits</title>
+    <style>
+        :root {
+            --notion-bg-main: #FFFFFF;
+            --notion-bg-sidebar: #F7F7F5;
+            --notion-hover-sidebar: #EFEFEE;
+            --notion-hover-main: #F1F1EF;
+            --notion-text-primary: #37352F;
+            --notion-text-secondary: #787774;
+            --notion-text-placeholder: #9A9A97;
+            --notion-border: #E9E9E7;
+            --notion-blue: #337EA9;
+            --notion-red: #EB5757;
+            --notion-green: #448361;
+            --notion-purple: #9065B0;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\";
+            background-color: var(--notion-bg-main);
+            color: var(--notion-text-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: var(--notion-bg-sidebar);
+            padding: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--notion-border);
+            text-align: center;
+        }
+
+        h2 { margin-top: 0; font-size: 1.5rem; }
+        p { color: var(--notion-text-secondary); font-size: 0.9rem; margin-bottom: 20px; }
+
+        .prediction-prompt {
+            background: #fffefc;
+            border: 1px solid #faebcc;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-style: italic;
+            color: #8a6d3b;
+            text-align: left;
+        }
+
+        .theta-viz {
+            display: flex;
+            height: 200px;
+            align-items: center;
+            justify-content: space-around;
+            gap: 15px;
+            padding: 20px;
+            background: var(--notion-bg-main);
+            border-radius: 8px;
+            border: 1px solid var(--notion-border);
+        }
+
+        .preference-bar {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .bar {
+            width: 30px;
+            background: var(--notion-purple);
+            border-radius: 4px;
+            transition: height 0.3s ease;
+            position: relative;
+        }
+
+        .theta-label { font-family: monospace; font-size: 0.8rem; color: var(--notion-text-primary); }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: 1px solid var(--notion-border);
+            background: var(--notion-bg-main);
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        button.primary { background: var(--notion-purple); color: white; border: none; }
+        button:hover { background: var(--notion-hover-main); }
+
+        .lr-control {
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+
+        .stats {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class=\"container\">
+    <h2>1.3.4 Policy Gradient Update</h2>
+    <p>Unlike value-based methods, Policy Gradient updates \"Preferences\" $\theta$ directly using the score function gradient.</p>
+
+    <div class=\"prediction-prompt\">
+        <strong>Prediction Prompt:</strong> If an arm gives a reward higher than the baseline average, what happens to its preference $\theta$? What about the other arms' preferences?
+    </div>
+
+    <div class=\"theta-viz\" id=\"viz\">
+        <!-- Bars here -->
+    </div>
+
+    <div class=\"lr-control\">
+        <label>Learning Rate ($\alpha$):</label>
+        <input type=\"range\" id=\"lr-slider\" min=\"0.01\" max=\"0.5\" step=\"0.01\" value=\"0.1\">
+        <span id=\"lr-val\">0.1</span>
+    </div>
+
+    <div class=\"controls\">
+        <button onclick=\"stepSim(true)\" class=\"primary\">Step One (t+1)</button>
+        <button onclick=\"autoSim()\">Auto-Run (50 steps)</button>
+        <button onclick=\"resetSim()\">Reset</button>
+    </div>
+
+    <div class=\"stats\">
+        <div>Total Steps: <span id=\"t-count\">0</span></div>
+        <div>Baseline ($\bar{R}$): <span id=\"baseline-val\">0.0</span></div>
+    </div>
+</div>
+
+<script>
+    const arms = [
+        { realMean: 5.0, theta: 0 },
+        { realMean: 3.5, theta: 0 },
+        { realMean: 2.0, theta: 0 }
+    ];
+    let t = 0;
+    let avgReward = 0;
+
+    function init() {
+        const viz = document.getElementById('viz');
+        viz.innerHTML = '';
+        arms.forEach((arm, i) => {
+            const container = document.createElement('div');
+            container.className = 'preference-bar';
+            container.innerHTML = `
+                <div class=\"theta-label\" id=\"theta-${i}\">0.0</div>
+                <div class=\"bar\" id=\"bar-${i}\" style=\"height: 50px\"></div>
+                <div class=\"label-tag\">Arm ${i+1}</div>
+            `;
+            viz.appendChild(container);
+        });
+        updateUI();
+    }
+
+    function softmax() {
+        const exp = arms.map(a => Math.exp(a.theta));
+        const sum = exp.reduce((a, b) => a + b, 0);
+        return exp.map(e => e / sum);
+    }
+
+    function stepSim() {
+        t++;
+        const alpha = parseFloat(document.getElementById('lr-slider').value);
+        document.getElementById('lr-val').innerText = alpha.toFixed(2);
+
+        // Sample Action
+        const probs = softmax();
+        let r = Math.random();
+        let actionIdx = 0;
+        for (let i = 0; i < probs.length; i++) {
+            if (r < probs[i]) { actionIdx = i; break; }
+            r -= probs[i];
+        }
+
+        // Sample Reward
+        const reward = gaussianRandom(arms[actionIdx].realMean, 1.0);
+        
+        // Update Baseline
+        avgReward = avgReward + (reward - avgReward) / t;
+
+        // Update Preferences
+        arms.forEach((arm, i) => {
+            if (i === actionIdx) {
+                arm.theta += alpha * (reward - avgReward) * (1 - probs[i]);
+            } else {
+                arm.theta -= alpha * (reward - avgReward) * probs[actionIdx];
+            }
+        });
+
+        updateUI();
+    }
+
+    function updateUI() {
+        arms.forEach((arm, i) => {
+            const bar = document.getElementById('bar-' + i);
+            const label = document.getElementById('theta-' + i);
+            const displayHeight = 50 + arm.theta * 10;
+            bar.style.height = Math.max(displayHeight, 5) + 'px';
+            label.innerText = arm.theta.toFixed(2);
+        });
+        document.getElementById('t-count').innerText = t;
+        document.getElementById('baseline-val').innerText = avgReward.toFixed(2);
+    }
+
+    function gaussianRandom(mean, stdev) {
+        const u = 1 - Math.random(); 
+        const v = Math.random();
+        const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        return z * stdev + mean;
+    }
+
+    function autoSim() {
+        let count = 0;
+        const interval = setInterval(() => {
+            stepSim();
+            count++;
+            if (count >= 50) clearInterval(interval);
+        }, 50);
+    }
+
+    function resetSim() {
+        t = 0;
+        avgReward = 0;
+        arms.forEach(a => a.theta = 0);
+        init();
+    }
+
+    init();
+</script>
+
+</body>
+</html>

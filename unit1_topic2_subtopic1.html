@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1.2 Bandit Model & Regret</title>
+    <style>
+        :root {
+            --notion-bg-main: #FFFFFF;
+            --notion-bg-sidebar: #F7F7F5;
+            --notion-hover-sidebar: #EFEFEE;
+            --notion-hover-main: #F1F1EF;
+            --notion-text-primary: #37352F;
+            --notion-text-secondary: #787774;
+            --notion-text-placeholder: #9A9A97;
+            --notion-border: #E9E9E7;
+            --notion-blue: #337EA9;
+            --notion-red: #EB5757;
+            --notion-green: #448361;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\";
+            background-color: var(--notion-bg-main);
+            color: var(--notion-text-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: var(--notion-bg-sidebar);
+            padding: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--notion-border);
+            text-align: center;
+        }
+
+        h2 { margin-top: 0; font-size: 1.5rem; }
+        p { color: var(--notion-text-secondary); font-size: 0.9rem; margin-bottom: 20px; }
+
+        .prediction-prompt {
+            background: #fffefc;
+            border: 1px solid #faebcc;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-style: italic;
+            color: #8a6d3b;
+        }
+
+        .bandit-arms {
+            display: flex;
+            justify-content: space-around;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .arm {
+            flex: 1;
+            padding: 20px;
+            background: var(--notion-bg-main);
+            border: 1px solid var(--notion-border);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .arm:hover {
+            background: var(--notion-hover-main);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+
+        .arm:active { transform: translateY(0); }
+
+        .arm-label { font-weight: 600; margin-bottom: 10px; display: block; }
+        .reward-display { font-family: monospace; font-size: 1.2rem; color: var(--notion-blue); }
+
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .stat-card {
+            padding: 15px;
+            background: var(--notion-bg-main);
+            border: 1px solid var(--notion-border);
+            border-radius: 6px;
+        }
+
+        .stat-label { font-size: 0.75rem; color: var(--notion-text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+        .stat-value { font-size: 1.25rem; font-weight: 600; display: block; margin-top: 5px; }
+
+        .regret-fill { color: var(--notion-red); }
+        .reward-fill { color: var(--notion-green); }
+
+        canvas {
+            width: 100%;
+            height: 200px;
+            margin-top: 20px;
+            background: #fff;
+            border: 1px solid var(--notion-border);
+            border-radius: 4px;
+        }
+
+        .controls { margin-top: 20px; }
+        button.reset {
+            background: var(--notion-bg-main);
+            border: 1px solid var(--notion-border);
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            color: var(--notion-text-secondary);
+        }
+        button.reset:hover { background: var(--notion-hover-main); }
+    </style>
+</head>
+<body>
+
+<div class=\"container\">
+    <h2>1.2 Stochastic Bandit Model</h2>
+    <p>Each box represents an \"arm\" with a hidden probability distribution. Your goal is to maximize cumulative rewards (or minimize regret).</p>
+
+    <div class=\"prediction-prompt\">
+        <strong>Prediction Prompt:</strong> Before clicking: If one arm gives 5.0 and another gives 2.0, how much \"Regret\" do you think you accumulate if you choose the 2.0 arm?
+    </div>
+
+    <div class=\"bandit-arms\">
+        <div class=\"arm\" onclick=\"pullArm(0)\">
+            <span class=\"arm-label\">Arm A</span>
+            <div id=\"reward-0\" class=\"reward-display\">?</div>
+        </div>
+        <div class=\"arm\" onclick=\"pullArm(1)\">
+            <span class=\"arm-label\">Arm B</span>
+            <div id=\"reward-1\" class=\"reward-display\">?</div>
+        </div>
+        <div class=\"arm\" onclick=\"pullArm(2)\">
+            <span class=\"arm-label\">Arm C</span>
+            <div id=\"reward-2\" class=\"reward-display\">?</div>
+        </div>
+    </div>
+
+    <div class=\"stats\">
+        <div class=\"stat-card\">
+            <span class=\"stat-label\">Total Pulls</span>
+            <span id=\"stat-pulls\" class=\"stat-value\">0</span>
+        </div>
+        <div class=\"stat-card\">
+            <span class=\"stat-label\">Total Reward</span>
+            <span id=\"stat-reward\" class=\"stat-value reward-fill\">0.0</span>
+        </div>
+        <div class=\"stat-card\">
+            <span class=\"stat-label\">Total Regret</span>
+            <span id=\"stat-regret\" class=\"stat-value regret-fill\">0.0</span>
+        </div>
+    </div>
+
+    <canvas id=\"regretChart\"></canvas>
+
+    <div class=\"controls\">
+        <button class=\"reset\" onclick=\"resetSim()\">Reset Simulation</button>
+    </div>
+</div>
+
+<script>
+    const arms = [
+        { mean: 5.5, std: 1.0 }, // Optimal
+        { mean: 4.0, std: 2.5 },
+        { mean: 2.0, std: 0.5 }
+    ];
+    let optimalMean = Math.max(...arms.map(a => a.mean));
+    
+    let state = {
+        pulls: 0,
+        reward: 0,
+        regret: 0,
+        regretHistory: [0]
+    };
+
+    const canvas = document.getElementById('regretChart');
+    const ctx = canvas.getContext('2d');
+
+    function gaussianRandom(mean, stdev) {
+        const u = 1 - Math.random(); 
+        const v = Math.random();
+        const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        return z * stdev + mean;
+    }
+
+    function pullArm(index) {
+        const reward = gaussianRandom(arms[index].mean, arms[index].std);
+        const regret = optimalMean - arms[index].mean; // Expected regret per pull
+
+        state.pulls++;
+        state.reward += reward;
+        state.regret += regret;
+        state.regretHistory.push(state.regret);
+
+        updateUI(index, reward);
+        drawChart();
+    }
+
+    function updateUI(lastIndex, lastReward) {
+        document.getElementById('reward-' + lastIndex).innerText = lastReward.toFixed(1);
+        document.getElementById('stat-pulls').innerText = state.pulls;
+        document.getElementById('stat-reward').innerText = state.reward.toFixed(1);
+        document.getElementById('stat-regret').innerText = state.regret.toFixed(1);
+        
+        // Reset other displays
+        arms.forEach((_, i) => {
+            if (i !== lastIndex) document.getElementById('reward-' + i).innerText = '?';
+        });
+    }
+
+    function drawChart() {
+        const w = canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+        const h = canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        const cw = canvas.offsetWidth;
+        const ch = canvas.offsetHeight;
+
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.strokeStyle = '#E9E9E7';
+        ctx.lineWidth = 1;
+        
+        // Grid
+        ctx.beginPath();
+        for(let i=0; i<=5; i++) {
+            let y = (ch / 5) * i;
+            ctx.moveTo(0, y);
+            ctx.lineTo(cw, y);
+        }
+        ctx.stroke();
+
+        if (state.regretHistory.length < 2) return;
+
+        ctx.beginPath();
+        ctx.strokeStyle = '#EB5757';
+        ctx.lineWidth = 2;
+        ctx.lineJoin = 'round';
+
+        const step = cw / (state.regretHistory.length - 1);
+        const maxRegret = Math.max(...state.regretHistory, 10);
+        
+        state.regretHistory.forEach((r, i) => {
+            const x = i * step;
+            const y = ch - (r / maxRegret) * ch;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#787774';
+        ctx.font = '10px sans-serif';
+        ctx.fillText('Cumulative Regret', 10, 20);
+    }
+
+    function resetSim() {
+        state = { pulls: 0, reward: 0, regret: 0, regretHistory: [0] };
+        arms.forEach((_, i) => document.getElementById('reward-' + i).innerText = '?');
+        updateUI(0, 0);
+        document.getElementById('stat-reward').innerText = '0.0';
+        drawChart();
+    }
+
+    window.addEventListener('resize', drawChart);
+    drawChart();
+</script>
+
+</body>
+</html>

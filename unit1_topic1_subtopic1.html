@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1.1 Two-Stage Stochastic Experiments</title>
+    <style>
+        :root {
+            --notion-bg-main: #FFFFFF;
+            --notion-bg-sidebar: #F7F7F5;
+            --notion-hover-sidebar: #EFEFEE;
+            --notion-hover-main: #F1F1EF;
+            --notion-text-primary: #37352F;
+            --notion-text-secondary: #787774;
+            --notion-text-placeholder: #9A9A97;
+            --notion-border: #E9E9E7;
+            --notion-blue: #337EA9;
+            --notion-orange: #D9730D;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+            background-color: var(--notion-bg-main);
+            color: var(--notion-text-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: var(--notion-bg-sidebar);
+            padding: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--notion-border);
+            text-align: center;
+        }
+
+        .prediction-prompt {
+            background: #fffefc;
+            border: 1px solid #faebcc;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-style: italic;
+            color: #8a6d3b;
+        }
+
+        .experiment-box {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .stage {
+            padding: 20px;
+            background: var(--notion-bg-main);
+            border: 1px solid var(--notion-border);
+            border-radius: 12px;
+            transition: all 0.5s ease;
+        }
+
+        .stage.inactive { opacity: 0.3; transform: scale(0.95); }
+        .stage.active { border-color: var(--notion-blue); box-shadow: 0 4px 12px rgba(51,126,169,0.1); }
+
+        .btn-play {
+            background: var(--notion-blue);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .result { font-weight: 700; font-size: 1.2rem; color: var(--notion-orange); margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>1.1 Two-Stage Experiments</h2>
+    
+    <div class="prediction-prompt">
+        <strong>Prediction Prompt:</strong> If you first choose a \"Mystery Box\" (Stage 1) and then pull a card from it (Stage 2), how does the uncertainty of the first choice combine with the uncertainty of the second?
+    </div>
+
+    <div class="experiment-box">
+        <div id="stage1" class="stage active">
+            <strong>Stage 1: Choose Distribution</strong><br>
+            <p>Pick one of two hidden reward sources.</p>
+            <button class="btn-play" id="btn1" onclick="doStage1()">Choose Random Distribution</button>
+            <div id="res1" class="result">?</div>
+        </div>
+
+        <div id="stage2" class="stage inactive">
+            <strong>Stage 2: Sample Realization</strong><br>
+            <p>Generate a random reward from the chosen source.</p>
+            <button class="btn-play" id="btn2" onclick="doStage2()" disabled>Sample Reward</button>
+            <div id="res2" class="result">?</div>
+        </div>
+    </div>
+
+    <button class="reset" style="margin-top: 20px; border: none; background: none; color: var(--notion-text-secondary); cursor: pointer;" onclick="reset()">Reset</button>
+</div>
+
+<script>
+    let chosenMean = 0;
+
+    function doStage1() {
+        const sources = [2.5, 7.5];
+        chosenMean = sources[Math.floor(Math.random() * sources.length)];
+        
+        document.getElementById('res1').innerText = \"Chosen Distribution (Mean: \" + chosenMean + \")\";
+        document.getElementById('stage1').classList.add('inactive');
+        document.getElementById('stage1').classList.remove('active');
+        document.getElementById('stage2').classList.remove('inactive');
+        document.getElementById('stage2').classList.add('active');
+        document.getElementById('btn1').disabled = true;
+        document.getElementById('btn2').disabled = false;
+    }
+
+    function doStage2() {
+        const reward = (Math.random() * 2 + (chosenMean - 1)).toFixed(2);
+        document.getElementById('res2').innerText = \"Reward: \" + reward;
+        document.getElementById('btn2').disabled = true;
+    }
+
+    function reset() {
+        document.getElementById('res1').innerText = \"?\";
+        document.getElementById('res2').innerText = \"?\";
+        document.getElementById('stage1').classList.add('active');
+        document.getElementById('stage1').classList.remove('inactive');
+        document.getElementById('stage2').classList.add('inactive');
+        document.getElementById('stage2').classList.remove('active');
+        document.getElementById('btn1').disabled = false;
+        document.getElementById('btn2').disabled = true;
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+    <meta charset=\"UTF-8\">
+    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
+    <title>1.4 Minimax Lower Bounds</title>
+    <style>
+        :root {
+            --notion-bg-main: #FFFFFF;
+            --notion-bg-sidebar: #F7F7F5;
+            --notion-hover-sidebar: #EFEFEE;
+            --notion-hover-main: #F1F1EF;
+            --notion-text-primary: #37352F;
+            --notion-text-secondary: #787774;
+            --notion-text-placeholder: #9A9A97;
+            --notion-border: #E9E9E7;
+            --notion-blue: #337EA9;
+            --notion-red: #EB5757;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\";
+            background-color: var(--notion-bg-main);
+            color: var(--notion-text-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: var(--notion-bg-sidebar);
+            padding: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--notion-border);
+            text-align: center;
+        }
+
+        h2 { margin-top: 0; font-size: 1.5rem; }
+        p { color: var(--notion-text-secondary); font-size: 0.9rem; margin-bottom: 20px; }
+
+        .prediction-prompt {
+            background: #fffefc;
+            border: 1px solid #faebcc;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-style: italic;
+            color: #8a6d3b;
+            text-align: left;
+        }
+
+        .viz-box {
+            background: var(--notion-bg-main);
+            border: 1px solid var(--notion-border);
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 300px;
+            background: #fff;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            text-align: left;
+        }
+
+        .formula {
+            margin-top: 20px;
+            padding: 10px;
+            font-family: serif;
+            background: var(--notion-bg-main);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class=\"container\">
+    <h2>1.4 Minimax Lower Bounds</h2>
+    <p>Theory proves that no algorithm can perform better than a specific lower bound in the worst-case scenario. This bound is typically $O(\sqrt{Kn})$.</p>
+
+    <div class=\"prediction-prompt\">
+        <strong>Prediction Prompt:</strong> How does the \"Theoretic Floor\" (Minimax bound) grow compared to an actual algorithm's regret? If you double the number of arms $K$, does the bound double or scale more slowly?
+    </div>
+
+    <div class=\"viz-box\">
+        <canvas id=\"boundChart\"></canvas>
+    </div>
+
+    <div class=\"controls\">
+        <div>
+            <label>Number of arms ($K$):</label><br>
+            <input type=\"range\" id=\"k-slider\" min=\"2\" max=\"100\" value=\"10\" oninput=\"draw()\">
+            <span id=\"k-val\">10</span>
+        </div>
+        <div>
+            <label>Constant ($C$):</label><br>
+            <input type=\"range\" id=\"c-slider\" min=\"0.1\" max=\"2\" step=\"0.1\" value=\"0.5\" oninput=\"draw()\">
+            <span id=\"c-val\">0.5</span>
+        </div>
+    </div>
+
+    <div class=\"formula\">
+        Worst-case Regret $R_n \ge C \sqrt{Kn}$
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('boundChart');
+    const ctx = canvas.getContext('2d');
+
+    function draw() {
+        const K = parseInt(document.getElementById('k-slider').value);
+        const C = parseFloat(document.getElementById('c-slider').value);
+        document.getElementById('k-val').innerText = K;
+        document.getElementById('c-val').innerText = C;
+
+        const cw = canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+        const ch = canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        const w = canvas.offsetWidth;
+        const h = canvas.offsetHeight;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Grid
+        ctx.strokeStyle = '#E9E9E7';
+        ctx.beginPath();
+        for(let i=0; i<=10; i++) {
+            let x = (w/10) * i;
+            let y = (h/5) * i;
+            ctx.moveTo(x, 0); ctx.lineTo(x, h);
+            ctx.moveTo(0, y); ctx.lineTo(w, y);
+        }
+        ctx.stroke();
+
+        // Minimax Curve
+        ctx.beginPath();
+        ctx.strokeStyle = '#EB5757';
+        ctx.lineWidth = 3;
+        
+        ctx.moveTo(0, h);
+        for(let n=1; n<=1000; n+=10) {
+            const regret = C * Math.sqrt(K * n);
+            const x = (n / 1000) * w;
+            const y = h - (regret / 250) * h;
+            ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Label
+        ctx.fillStyle = '#EB5757';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('Minimax Lower Bound', 20, 30);
+        ctx.fillStyle = '#787774';
+        ctx.font = '10px sans-serif';
+        ctx.fillText('Steps (n)', w - 50, h - 10);
+    }
+
+    window.addEventListener('resize', draw);
+    draw();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+    <meta charset=\"UTF-8\">
+    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
+    <title>1.3.2 UCB Algorithm</title>
+    <style>
+        :root {
+            --notion-bg-main: #FFFFFF;
+            --notion-bg-sidebar: #F7F7F5;
+            --notion-hover-sidebar: #EFEFEE;
+            --notion-hover-main: #F1F1EF;
+            --notion-text-primary: #37352F;
+            --notion-text-secondary: #787774;
+            --notion-text-placeholder: #9A9A97;
+            --notion-border: #E9E9E7;
+            --notion-blue: #337EA9;
+            --notion-red: #EB5757;
+            --notion-green: #448361;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\";
+            background-color: var(--notion-bg-main);
+            color: var(--notion-text-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: var(--notion-bg-sidebar);
+            padding: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--notion-border);
+            text-align: center;
+        }
+
+        h2 { margin-top: 0; font-size: 1.5rem; }
+        p { color: var(--notion-text-secondary); font-size: 0.9rem; margin-bottom: 20px; }
+
+        .prediction-prompt {
+            background: #fffefc;
+            border: 1px solid #faebcc;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-style: italic;
+            color: #8a6d3b;
+            text-align: left;
+        }
+
+        .viz-box {
+            background: var(--notion-bg-main);
+            border: 1px solid var(--notion-border);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .arms-viz {
+            display: flex;
+            height: 250px;
+            align-items: flex-end;
+            justify-content: space-around;
+            gap: 20px;
+            padding-bottom: 40px;
+            position: relative;
+        }
+
+        .arm-track {
+            flex: 1;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            position: relative;
+        }
+
+        .arm-bar {
+            width: 40px;
+            background: var(--notion-blue);
+            border-radius: 4px 4px 0 0;
+            transition: height 0.3s ease;
+            position: relative;
+        }
+
+        .confidence-interval {
+            position: absolute;
+            width: 60px;
+            border-left: 2px solid var(--notion-text-placeholder);
+            border-right: 2px solid var(--notion-text-placeholder);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .confidence-interval::before, .confidence-interval::after {
+            content: '';
+            width: 10px;
+            height: 2px;
+            background: var(--notion-text-placeholder);
+        }
+
+        .ucb-marker {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: var(--notion-red);
+            border-radius: 50%;
+            top: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: 1px solid var(--notion-border);
+            background: var(--notion-bg-main);
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        button:hover { background: var(--notion-hover-main); }
+        button.primary { background: var(--notion-blue); color: white; border: none; }
+        button.primary:hover { opacity: 0.9; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+            font-size: 0.8rem;
+        }
+
+        .label-tag { font-size: 10px; color: var(--notion-text-secondary); margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+<div class=\"container\">
+    <h2>1.3.2 UCB (Upper Confidence Bound)</h2>
+    <p>UCB uses the principle of \"Optimism in the Face of Uncertainty.\" It picks the arm with the highest possible reward within its confidence interval.</p>
+
+    <div class=\"prediction-prompt\">
+        <strong>Prediction Prompt:</strong> As you pull an arm multiple times, what happens to the size of its confidence interval? Does the algorithm eventually focus only on the best arm, or does it keep exploring?
+    </div>
+
+    <div class=\"viz-box\">
+        <div class=\"arms-viz\" id=\"viz\">
+            <!-- Arms generated here -->
+        </div>
+        <div class=\"stats-grid\">
+            <div><span class=\"label-tag\">Step #</span> <span id=\"t-count\">0</span></div>
+            <div><span class=\"label-tag\">Total Regret</span> <span id=\"regret-sum\">0.0</span></div>
+            <div><span class=\"label-tag\">Max Bound</span> <span id=\"max-bound\">-</span></div>
+        </div>
+    </div>
+
+    <div class=\"controls\">
+        <button onclick=\"stepSim()\" class=\"primary\">Next Step (t + 1)</button>
+        <button onclick=\"autoSim()\">Auto-Play (50 steps)</button>
+        <button onclick=\"resetSim()\">Reset</button>
+    </div>
+</div>
+
+<script>
+    const arms = [
+        { mean: 6.0, realMean: 6.0, pulls: 0, sum: 0 },
+        { mean: 5.0, realMean: 5.0, pulls: 0, sum: 0 },
+        { mean: 3.0, realMean: 3.0, pulls: 0, sum: 0 }
+    ];
+    let t = 0;
+    let totalRegret = 0;
+    const optimalMean = Math.max(...arms.map(a => a.realMean));
+
+    function initViz() {
+        const viz = document.getElementById('viz');
+        viz.innerHTML = '';
+        arms.forEach((arm, i) => {
+            const track = document.createElement('div');
+            track.className = 'arm-track';
+            track.innerHTML = `
+                <div class=\"confidence-interval\" id=\"ci-${i}\">
+                    <div class=\"ucb-marker\"></div>
+                </div>
+                <div class=\"arm-bar\" id=\"bar-${i}\" style=\"height: 0%\"></div>
+                <div class=\"label-tag\">Arm ${i+1}</div>
+            `;
+            viz.appendChild(track);
+        });
+        updateViz();
+    }
+
+    function ucb(pulls, sum, totalT) {
+        if (pulls === 0) return Infinity;
+        const mean = sum / pulls;
+        const exploreBonus = Math.sqrt((2 * Math.log(totalT)) / pulls);
+        return mean + exploreBonus;
+    }
+
+    function stepSim() {
+        t++;
+        
+        // Selection
+        let bestIdx = 0;
+        let maxUCB = -Infinity;
+        
+        arms.forEach((arm, i) => {
+            const val = ucb(arm.pulls, arm.sum, t);
+            if (val > maxUCB) {
+                maxUCB = val;
+                bestIdx = i;
+            }
+        });
+
+        // Update
+        const arm = arms[bestIdx];
+        const reward = gaussianRandom(arm.realMean, 0.5);
+        arm.pulls++;
+        arm.sum += reward;
+        totalRegret += (optimalMean - arm.realMean);
+
+        updateViz();
+        document.getElementById('t-count').innerText = t;
+        document.getElementById('regret-sum').innerText = totalRegret.toFixed(1);
+    }
+
+    function updateViz() {
+        const hMax = 200;
+        const yBase = 10; // Scaling for rewards
+
+        arms.forEach((arm, i) => {
+            const mean = arm.pulls > 0 ? arm.sum / arm.pulls : 0;
+            const bonus = arm.pulls > 0 ? Math.sqrt((2 * Math.log(Math.max(t, 1))) / arm.pulls) : 10;
+            const ucbVal = mean + bonus;
+
+            const bar = document.getElementById('bar-' + i);
+            bar.style.height = (mean * yBase) + 'px';
+
+            const ci = document.getElementById('ci-' + i);
+            const ciHeight = (bonus * 2 * yBase);
+            ci.style.height = ciHeight + 'px';
+            ci.style.bottom = ((mean - bonus) * yBase) + 'px';
+        });
+    }
+
+    function gaussianRandom(mean, stdev) {
+        const u = 1 - Math.random(); 
+        const v = Math.random();
+        const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        return z * stdev + mean;
+    }
+
+    function autoSim() {
+        let count = 0;
+        const interval = setInterval(() => {
+            stepSim();
+            count++;
+            if (count >= 50) clearInterval(interval);
+        }, 50);
+    }
+
+    function resetSim() {
+        t = 0;
+        totalRegret = 0;
+        arms.forEach(a => { a.pulls = 0; a.sum = 0; });
+        document.getElementById('t-count').innerText = '0';
+        document.getElementById('regret-sum').innerText = '0.0';
+        initViz();
+    }
+
+    initViz();
+</script>
+
+</body>
+</html>
